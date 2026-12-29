@@ -231,9 +231,9 @@ function triggerGameOver(reason = "The storm overwhelmed you. Watch out for sea 
   gameRunning = false;
   const title = startOverlay.querySelector("h2");
   const desc = startOverlay.querySelector("p");
-  if (title) title.textContent = reason.includes("Time") ? "TIME'S UP" : "SWEPT AWAY";
-  if (desc) desc.textContent = reason;
-  startBtn.textContent = "Try Again";
+  if (title) title.textContent = reason.includes("Time") ? "TIME'S UP — GAME OVER" : "GAME OVER";
+  if (desc) desc.textContent = `${reason} Final Score: ${score} (Level ${level})`;
+  startBtn.textContent = "Play Again";
   startOverlay.classList.remove("hidden");
 }
 
@@ -307,7 +307,7 @@ function triggerLevel1Victory() {
   const desc = startOverlay.querySelector("p");
   if (title) title.textContent = "VICTORY!";
   if (desc) {
-    desc.textContent = `You reached the safe rescue destination with a score of ${score}! Ready for stronger currents?`;
+    desc.textContent = `You survived the storm and reached the safe rescue destination! Final Score: ${score}`;
   }
   startBtn.textContent = "Continue to Level 2";
   startOverlay.classList.remove("hidden");
