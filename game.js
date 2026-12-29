@@ -57,17 +57,20 @@ const rocks = [
   { x: 360, y: 430, r: 18 },
 ];
 
-// Player boat
+// Player character
 const player = {
   x: 150,
   y: 310,
   vx: 0,
   vy: 0,
-  angle: 0,
-  radius: 16,
-  thrust: 280,
-  drag: 0.96,
-  maxSpeed: 230,
+  radius: 14,
+  speed: 195,
+  accel: 1100,
+  friction: 8,
+  dir: "down", // "up" | "down" | "left" | "right"
+  animTimer: 0,
+  animFrame: 0, // 0..3
+  isMoving: false,
   wake: [],
 };
 
@@ -131,20 +134,31 @@ function update(dt) {
 
   if (!gameRunning) return;
 
-  // Player input
-  let ax = 0;
-  let ay = 0;
-  if (keys.has("w") || keys.has("arrowup")) ay -= 1;
-  if (keys.has("s") || keys.has("arrowdown")) ay += 1;
-  if (keys.has("a") || keys.has("arrowleft")) ax -= 1;
-  if (keys.has("d") || keys.has("arrowright")) ax += 1;
+  // 4-direction player input
+  let ix = 0;
+  let iy = 0;
+  if (keys.has("w") || keys.has("arrowup")) iy -= 1;
+  if (keys.has("s") || keys.has("arrowdown")) iy += 1;
+  if (keys.has("a") || keys.has("arrowleft")) ix -= 1;
+  if (keys.has("d") || keys.has("arrowright")) ix += 1;
 
-  if (ax !== 0 || ay !== 0) {
-    const len = Math.hypot(ax, ay);
-    ax /= len;
-    ay /= len;
-    player.vx += ax * player.thrust * dt;
-    player.vy += ay * player.thrust * dt;
+  if (ix !== 0 || iy !== 0) {
+    const len = Math.hypot(ix, iy);
+    ix /= len;
+    iy /= len;
+
+    // Update facing direction
+    if (Math.abs(ix) > Math.abs(iy)) {
+      player.dir = ix > 0 ? "right" : "left";
+    } else {
+      player.dir = iy > 0 ? "down" : "up";
+    }
+
+    player.vx += ix * player.accel * dt;
+    player.vy += iy * player.accel * dt;
+    player.isMoving = true;
+  } else {
+    player.isMoving = false;
   }
 
   // Apply storm current force
@@ -157,32 +171,34 @@ function update(dt) {
     hudCurrent.textContent = "Current: Calm";
   }
 
-  // Water drag
-  const dragFactor = Math.pow(player.drag, dt * 60);
-  player.vx *= dragFactor;
-  player.vy *= dragFactor;
+  // Smooth damping
+  const damp = Math.exp(-player.friction * dt);
+  if (!player.isMoving) {
+    player.vx *= damp;
+    player.vy *= damp;
+  }
 
   // Clamp max speed
-  const speed = Math.hypot(player.vx, player.vy);
-  if (speed > player.maxSpeed) {
-    player.vx = (player.vx / speed) * player.maxSpeed;
-    player.vy = (player.vy / speed) * player.maxSpeed;
+  const curSpeed = Math.hypot(player.vx, player.vy);
+  if (curSpeed > player.speed) {
+    player.vx = (player.vx / curSpeed) * player.speed;
+    player.vy = (player.vy / curSpeed) * player.speed;
   }
 
   player.x += player.vx * dt;
   player.y += player.vy * dt;
 
-  // Keep player within navigable ocean bounds
+  // Keep player within navigable coastal bounds
   player.x = Math.max(24, Math.min(LOGICAL_WIDTH - 24, player.x));
-  player.y = Math.max(HORIZON_Y + 18, Math.min(SHORE_Y - 18, player.y));
+  player.y = Math.max(HORIZON_Y + 18, Math.min(LOGICAL_HEIGHT - 18, player.y));
 
-  // Smoothly orient boat toward velocity
-  if (speed > 8) {
-    const targetAngle = Math.atan2(player.vy, player.vx);
-    let diff = targetAngle - player.angle;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    player.angle += diff * Math.min(1, dt * 8);
+  // Advance sprite animation frames
+  if (curSpeed > 15) {
+    player.animTimer += dt * (4 + curSpeed * 0.04);
+    player.animFrame = Math.floor(player.animTimer) % 4;
+  } else {
+    player.animTimer += dt * 2;
+    player.animFrame = 0;
   }
 
   // Simple rock collision pushback
@@ -217,25 +233,25 @@ function update(dt) {
     }
   }
 
-  // Wake trail
-  if (speed > 18) {
+  // Wake / water ripple trail
+  if (curSpeed > 18 && player.y < SHORE_Y) {
     player.wake.push({
-      x: player.x - Math.cos(player.angle) * 14,
-      y: player.y - Math.sin(player.angle) * 14,
-      alpha: 0.65,
-      size: 4,
+      x: player.x,
+      y: player.y + 8,
+      alpha: 0.55,
+      size: 5,
     });
   }
   for (let i = player.wake.length - 1; i >= 0; i--) {
     const w = player.wake[i];
     w.alpha -= dt * 0.9;
-    w.size += dt * 10;
+    w.size += dt * 12;
     if (w.alpha <= 0) {
       player.wake.splice(i, 1);
     }
   }
 
-  hudSpeed.textContent = `Speed: ${Math.round(speed * 0.12)} kn`;
+  hudSpeed.textContent = `Speed: ${Math.round(curSpeed * 0.12)} kn`;
 }
 
 function drawSkyAndCoast() {
@@ -402,7 +418,7 @@ function drawRocks() {
 }
 
 function drawPlayer() {
-  // Wake particles
+  // Water ripple / wake particles
   for (const w of player.wake) {
     ctx.strokeStyle = `rgba(215, 245, 255, ${w.alpha})`;
     ctx.lineWidth = 2;
@@ -411,31 +427,67 @@ function drawPlayer() {
     ctx.stroke();
   }
 
-  const bob = Math.sin(elapsed * 4) * 1.8;
+  const inWater = player.y < SHORE_Y;
+  const stride = [0, 3, 0, -3][player.animFrame];
+  const idleBob = Math.sin(elapsed * 4) * 1.4;
+  const yOffset = inWater ? idleBob : Math.abs(stride) * -0.4;
 
   ctx.save();
-  ctx.translate(player.x, player.y + bob);
-  ctx.rotate(player.angle);
+  ctx.translate(player.x, player.y + yOffset);
 
-  // Boat hull
-  ctx.fillStyle = "#f4f7f9";
+  // Shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
   ctx.beginPath();
-  ctx.moveTo(18, 0);
-  ctx.quadraticCurveTo(6, -11, -14, -9);
-  ctx.lineTo(-16, 9);
-  ctx.quadraticCurveTo(6, 11, 18, 0);
-  ctx.closePath();
+  ctx.ellipse(0, 12, 10, 4, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Accent stripe
-  ctx.fillStyle = "#e76f51";
-  ctx.fillRect(-10, -5, 16, 10);
+  // Legs / stride (visible on shore or wading)
+  if (!inWater) {
+    ctx.fillStyle = "#1d2d3a";
+    if (player.dir === "left" || player.dir === "right") {
+      ctx.fillRect(-3 + stride, 5, 4, 8);
+      ctx.fillRect(-1 - stride, 5, 4, 8);
+    } else {
+      ctx.fillRect(-5, 5 + stride * 0.5, 4, 8);
+      ctx.fillRect(1, 5 - stride * 0.5, 4, 8);
+    }
+  }
 
-  // Cabin / cockpit
+  // Torso (survival jacket)
+  ctx.fillStyle = "#e76f51";
+  ctx.fillRect(-7, -6, 14, 13);
+
+  // Animated arms
+  ctx.fillStyle = "#d95d39";
+  if (player.dir === "left" || player.dir === "right") {
+    ctx.fillRect(-2 - stride * 0.8, -4, 4, 9);
+  } else {
+    ctx.fillRect(-10, -4 - stride * 0.6, 3, 9);
+    ctx.fillRect(7, -4 + stride * 0.6, 3, 9);
+  }
+
+  // Head
+  ctx.fillStyle = "#f1c27d";
+  ctx.beginPath();
+  ctx.arc(0, -11, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Storm hood / hair
   ctx.fillStyle = "#264653";
   ctx.beginPath();
-  ctx.arc(-2, 0, 5, 0, Math.PI * 2);
+  ctx.arc(0, -13, 6.5, Math.PI, 0);
   ctx.fill();
+
+  // Directional eyes
+  ctx.fillStyle = "#111";
+  if (player.dir === "down") {
+    ctx.fillRect(-3, -11, 2, 2);
+    ctx.fillRect(1, -11, 2, 2);
+  } else if (player.dir === "left") {
+    ctx.fillRect(-5, -11, 2, 2);
+  } else if (player.dir === "right") {
+    ctx.fillRect(3, -11, 2, 2);
+  }
 
   ctx.restore();
 }
