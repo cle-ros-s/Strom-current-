@@ -5,6 +5,8 @@ const startOverlay = document.getElementById("startOverlay");
 const startBtn = document.getElementById("startBtn");
 const hudSpeed = document.getElementById("hud-speed");
 const hudCurrent = document.getElementById("hud-current");
+const hudHealth = document.getElementById("hud-health");
+const healthFill = document.getElementById("healthFill");
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -117,6 +119,9 @@ const player = {
   animTimer: 0,
   animFrame: 0, // 0..3
   isMoving: false,
+  health: 100,
+  maxHealth: 100,
+  invulnTimer: 0,
   wake: [],
 };
 
@@ -156,6 +161,41 @@ function getActiveCurrent(x, y) {
   return null;
 }
 
+function damagePlayer(amount) {
+  player.health = Math.max(0, player.health - amount);
+  updateHealthHUD();
+  if (player.health <= 0) {
+    triggerGameOver();
+  }
+}
+
+function updateHealthHUD() {
+  const pct = Math.round((player.health / player.maxHealth) * 100);
+  hudHealth.textContent = `${pct}%`;
+  healthFill.style.width = `${pct}%`;
+}
+
+function triggerGameOver() {
+  gameRunning = false;
+  const title = startOverlay.querySelector("h2");
+  const desc = startOverlay.querySelector("p");
+  if (title) title.textContent = "SWEPT AWAY";
+  if (desc) desc.textContent = "The storm overwhelmed you. Watch out for sea mines and hazardous currents.";
+  startBtn.textContent = "Try Again";
+  startOverlay.classList.remove("hidden");
+}
+
+function resetPlayer() {
+  player.x = 150;
+  player.y = 310;
+  player.vx = 0;
+  player.vy = 0;
+  player.health = player.maxHealth;
+  player.invulnTimer = 0;
+  player.wake = [];
+  updateHealthHUD();
+}
+
 function resolveCircleCollision(cx, cy, cr, bounce = 0.25) {
   const dx = player.x - cx;
   const dy = player.y - cy;
@@ -187,7 +227,10 @@ function resolveCollisions() {
 
     // Dangerous objects
     for (const h of hazards) {
-      resolveCircleCollision(h.x, h.y, h.r, 0.65);
+      if (resolveCircleCollision(h.x, h.y, h.r, 0.65) && player.invulnTimer <= 0) {
+        player.invulnTimer = 0.8;
+        damagePlayer(20);
+      }
     }
 
     // Islands (elliptical)
@@ -270,6 +313,10 @@ function update(dt) {
 
   if (!gameRunning) return;
 
+  if (player.invulnTimer > 0) {
+    player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+  }
+
   // 4-direction player input
   let ix = 0;
   let iy = 0;
@@ -297,7 +344,7 @@ function update(dt) {
     player.isMoving = false;
   }
 
-  // Apply storm current force
+  // Apply storm current force & hazardous current health drain
   const activeCurrent = getActiveCurrent(player.x, player.y);
   if (activeCurrent) {
     player.vx += activeCurrent.vx * 1.5 * dt;
@@ -305,6 +352,7 @@ function update(dt) {
     const intensity =
       activeCurrent.strength > 75 ? "Strong" : activeCurrent.strength > 45 ? "Moderate" : "Mild";
     hudCurrent.textContent = `Current: ${activeCurrent.label} (${intensity})`;
+    damagePlayer((4 + activeCurrent.strength * 0.05) * dt);
   } else {
     hudCurrent.textContent = "Current: Calm";
   }
@@ -601,6 +649,9 @@ function drawPlayer() {
 
   ctx.save();
   ctx.translate(player.x, player.y + yOffset);
+  if (player.invulnTimer > 0 && Math.floor(elapsed * 16) % 2 === 0) {
+    ctx.globalAlpha = 0.45;
+  }
 
   // Shadow
   ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
@@ -709,6 +760,9 @@ function gameLoop(timestamp) {
 }
 
 startBtn.addEventListener("click", () => {
+  if (player.health <= 0) {
+    resetPlayer();
+  }
   gameRunning = true;
   startOverlay.classList.add("hidden");
 });
