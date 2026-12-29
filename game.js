@@ -7,6 +7,7 @@ const hudSpeed = document.getElementById("hud-speed");
 const hudCurrent = document.getElementById("hud-current");
 const hudHealth = document.getElementById("hud-health");
 const healthFill = document.getElementById("healthFill");
+const hudSupplies = document.getElementById("hud-supplies");
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -105,6 +106,21 @@ const hazards = [
   { x: 640, y: 220, r: 14, bobPhase: 3.1 },
 ];
 
+// Floating survival resources (food, energy, rescue supplies)
+const RESOURCE_TYPES = [
+  { type: "food", label: "Food Ration", color: "#f4a261", heal: 15 },
+  { type: "energy", label: "Energy Pack", color: "#ffd166", heal: 10 },
+  { type: "rescue", label: "Rescue Supply", color: "#4cc9a0", heal: 25 },
+];
+
+const resources = [
+  { x: 290, y: 360, r: 12, kind: RESOURCE_TYPES[0], bobPhase: 0.2 },
+  { x: 520, y: 230, r: 12, kind: RESOURCE_TYPES[1], bobPhase: 1.5 },
+  { x: 780, y: 290, r: 13, kind: RESOURCE_TYPES[2], bobPhase: 2.7 },
+];
+
+let suppliesCollected = 0;
+
 // Player character
 const player = {
   x: 150,
@@ -193,7 +209,27 @@ function resetPlayer() {
   player.health = player.maxHealth;
   player.invulnTimer = 0;
   player.wake = [];
+  suppliesCollected = 0;
+  hudSupplies.textContent = "Supplies: 0";
   updateHealthHUD();
+}
+
+function collectResources() {
+  for (let i = resources.length - 1; i >= 0; i--) {
+    const res = resources[i];
+    const dist = Math.hypot(player.x - res.x, player.y - res.y);
+    if (dist < player.radius + res.r) {
+      player.health = Math.min(player.maxHealth, player.health + res.kind.heal);
+      updateHealthHUD();
+      suppliesCollected += 1;
+      hudSupplies.textContent = `Supplies: ${suppliesCollected}`;
+
+      // Respawn at a new floating position
+      res.x = 80 + Math.random() * (LOGICAL_WIDTH - 160);
+      res.y = HORIZON_Y + 36 + Math.random() * (SHORE_Y - HORIZON_Y - 60);
+      res.kind = RESOURCE_TYPES[Math.floor(Math.random() * RESOURCE_TYPES.length)];
+    }
+  }
 }
 
 function resolveCircleCollision(cx, cy, cr, bounce = 0.25) {
@@ -379,6 +415,7 @@ function update(dt) {
   player.y = Math.max(HORIZON_Y + 18, Math.min(LOGICAL_HEIGHT - 18, player.y));
 
   resolveCollisions();
+  collectResources();
 
   // Advance sprite animation frames
   if (curSpeed > 15) {
@@ -601,6 +638,34 @@ function drawRocks() {
   }
 }
 
+function drawResources() {
+  for (const res of resources) {
+    const bob = Math.sin(elapsed * 2.8 + res.bobPhase) * 2.5;
+    const ry = res.y + bob;
+
+    // Soft glow ring
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(res.x, ry, res.r + 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Floating crate / pack
+    ctx.fillStyle = res.kind.color;
+    ctx.beginPath();
+    ctx.roundRect(res.x - 9, ry - 9, 18, 18, 4);
+    ctx.fill();
+
+    // Icon mark
+    ctx.fillStyle = "#0b1c26";
+    ctx.font = "bold 11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const symbol = res.kind.type === "food" ? "F" : res.kind.type === "energy" ? "E" : "+";
+    ctx.fillText(symbol, res.x, ry + 0.5);
+  }
+}
+
 function drawHazards() {
   for (const h of hazards) {
     const bob = Math.sin(elapsed * 3.2 + h.bobPhase) * 2;
@@ -745,6 +810,7 @@ function render() {
   drawShoreline();
   drawIslands();
   drawRocks();
+  drawResources();
   drawHazards();
   drawPlayer();
   drawWeather();
