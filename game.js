@@ -8,6 +8,7 @@ const hudCurrent = document.getElementById("hud-current");
 const hudHealth = document.getElementById("hud-health");
 const healthFill = document.getElementById("healthFill");
 const hudSupplies = document.getElementById("hud-supplies");
+const hudScore = document.getElementById("hud-score");
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -108,9 +109,9 @@ const hazards = [
 
 // Floating survival resources (food, energy, rescue supplies)
 const RESOURCE_TYPES = [
-  { type: "food", label: "Food Ration", color: "#f4a261", heal: 15 },
-  { type: "energy", label: "Energy Pack", color: "#ffd166", heal: 10 },
-  { type: "rescue", label: "Rescue Supply", color: "#4cc9a0", heal: 25 },
+  { type: "food", label: "Food Ration", color: "#f4a261", heal: 15, points: 50 },
+  { type: "energy", label: "Energy Pack", color: "#ffd166", heal: 10, points: 50 },
+  { type: "rescue", label: "Rescue Supply", color: "#4cc9a0", heal: 25, points: 100 },
 ];
 
 const resources = [
@@ -119,7 +120,15 @@ const resources = [
   { x: 780, y: 290, r: 13, kind: RESOURCE_TYPES[2], bobPhase: 2.7 },
 ];
 
+// Safe destination beacon along the shoreline
+const safeZone = {
+  x: 840,
+  y: SHORE_Y + 26,
+  r: 26,
+};
+
 let suppliesCollected = 0;
+let score = 0;
 
 // Player character
 const player = {
@@ -210,8 +219,15 @@ function resetPlayer() {
   player.invulnTimer = 0;
   player.wake = [];
   suppliesCollected = 0;
+  score = 0;
   hudSupplies.textContent = "Supplies: 0";
+  hudScore.textContent = "Score: 0";
   updateHealthHUD();
+}
+
+function addScore(points) {
+  score += points;
+  hudScore.textContent = `Score: ${score}`;
 }
 
 function collectResources() {
@@ -223,12 +239,22 @@ function collectResources() {
       updateHealthHUD();
       suppliesCollected += 1;
       hudSupplies.textContent = `Supplies: ${suppliesCollected}`;
+      addScore(res.kind.points);
 
       // Respawn at a new floating position
       res.x = 80 + Math.random() * (LOGICAL_WIDTH - 160);
       res.y = HORIZON_Y + 36 + Math.random() * (SHORE_Y - HORIZON_Y - 60);
       res.kind = RESOURCE_TYPES[Math.floor(Math.random() * RESOURCE_TYPES.length)];
     }
+  }
+}
+
+function checkSafeDestination() {
+  const dist = Math.hypot(player.x - safeZone.x, player.y - safeZone.y);
+  if (dist < player.radius + safeZone.r) {
+    addScore(200);
+    // Relocate safe destination to the opposite side of the shoreline
+    safeZone.x = safeZone.x > LOGICAL_WIDTH * 0.5 ? 110 + Math.random() * 180 : 660 + Math.random() * 200;
   }
 }
 
@@ -416,6 +442,7 @@ function update(dt) {
 
   resolveCollisions();
   collectResources();
+  checkSafeDestination();
 
   // Advance sprite animation frames
   if (curSpeed > 15) {
@@ -638,6 +665,24 @@ function drawRocks() {
   }
 }
 
+function drawSafeZone() {
+  const pulse = 1 + Math.sin(elapsed * 4) * 0.12;
+  ctx.save();
+  ctx.strokeStyle = "rgba(76, 201, 160, 0.85)";
+  ctx.fillStyle = "rgba(76, 201, 160, 0.18)";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(safeZone.x, safeZone.y, safeZone.r * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#d8fff1";
+  ctx.font = "bold 10px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("SAFE", safeZone.x, safeZone.y + 3);
+  ctx.restore();
+}
+
 function drawResources() {
   for (const res of resources) {
     const bob = Math.sin(elapsed * 2.8 + res.bobPhase) * 2.5;
@@ -808,6 +853,7 @@ function render() {
   drawSkyAndCoast();
   drawOcean();
   drawShoreline();
+  drawSafeZone();
   drawIslands();
   drawRocks();
   drawResources();
