@@ -85,6 +85,13 @@ const rocks = [
   { x: 360, y: 430, r: 18 },
 ];
 
+// Dangerous objects (spiked sea mines / wreckage hazards)
+const hazards = [
+  { x: 320, y: 215, r: 14, bobPhase: 0.4 },
+  { x: 510, y: 410, r: 15, bobPhase: 1.8 },
+  { x: 640, y: 220, r: 14, bobPhase: 3.1 },
+];
+
 // Player character
 const player = {
   x: 150,
@@ -136,6 +143,66 @@ function getActiveCurrent(x, y) {
     }
   }
   return null;
+}
+
+function resolveCircleCollision(cx, cy, cr, bounce = 0.25) {
+  const dx = player.x - cx;
+  const dy = player.y - cy;
+  const dist = Math.hypot(dx, dy);
+  const minDist = player.radius + cr;
+  if (dist < minDist && dist > 0.0001) {
+    const nx = dx / dist;
+    const ny = dy / dist;
+    player.x = cx + nx * minDist;
+    player.y = cy + ny * minDist;
+
+    // Remove inward velocity component so player slides smoothly without passing through
+    const vn = player.vx * nx + player.vy * ny;
+    if (vn < 0) {
+      player.vx -= (1 + bounce) * vn * nx;
+      player.vy -= (1 + bounce) * vn * ny;
+    }
+    return true;
+  }
+  return false;
+}
+
+function resolveCollisions() {
+  for (let pass = 0; pass < 2; pass++) {
+    // Rocks
+    for (const rock of rocks) {
+      resolveCircleCollision(rock.x, rock.y, rock.r, 0.2);
+    }
+
+    // Dangerous objects
+    for (const h of hazards) {
+      resolveCircleCollision(h.x, h.y, h.r, 0.65);
+    }
+
+    // Islands (elliptical)
+    for (const isl of islands) {
+      const dx = player.x - isl.x;
+      const dy = player.y - isl.y;
+      const rx = isl.rx + player.radius;
+      const ry = isl.ry + player.radius;
+      const normX = dx / rx;
+      const normY = dy / ry;
+      const distSq = normX * normX + normY * normY;
+      if (distSq < 1 && distSq > 0.0001) {
+        const dist = Math.sqrt(distSq);
+        player.x = isl.x + (normX / dist) * rx;
+        player.y = isl.y + (normY / dist) * ry;
+
+        const nx = normX / dist;
+        const ny = normY / dist;
+        const vn = player.vx * nx + player.vy * ny;
+        if (vn < 0) {
+          player.vx -= 1.15 * vn * nx;
+          player.vy -= 1.15 * vn * ny;
+        }
+      }
+    }
+  }
 }
 
 function update(dt) {
@@ -240,6 +307,8 @@ function update(dt) {
   player.x = Math.max(24, Math.min(LOGICAL_WIDTH - 24, player.x));
   player.y = Math.max(HORIZON_Y + 18, Math.min(LOGICAL_HEIGHT - 18, player.y));
 
+  resolveCollisions();
+
   // Advance sprite animation frames
   if (curSpeed > 15) {
     player.animTimer += dt * (4 + curSpeed * 0.04);
@@ -247,38 +316,6 @@ function update(dt) {
   } else {
     player.animTimer += dt * 2;
     player.animFrame = 0;
-  }
-
-  // Simple rock collision pushback
-  for (const rock of rocks) {
-    const dx = player.x - rock.x;
-    const dy = player.y - rock.y;
-    const dist = Math.hypot(dx, dy);
-    const minDist = player.radius + rock.r;
-    if (dist < minDist && dist > 0.001) {
-      const nx = dx / dist;
-      const ny = dy / dist;
-      player.x = rock.x + nx * minDist;
-      player.y = rock.y + ny * minDist;
-      player.vx *= -0.35;
-      player.vy *= -0.35;
-    }
-  }
-
-  // Island collision pushback (elliptical)
-  for (const isl of islands) {
-    const dx = player.x - isl.x;
-    const dy = player.y - isl.y;
-    const normX = dx / (isl.rx + player.radius);
-    const normY = dy / (isl.ry + player.radius);
-    const distSq = normX * normX + normY * normY;
-    if (distSq < 1 && distSq > 0.0001) {
-      const dist = Math.sqrt(distSq);
-      player.x = isl.x + (normX / dist) * (isl.rx + player.radius);
-      player.y = isl.y + (normY / dist) * (isl.ry + player.radius);
-      player.vx *= -0.3;
-      player.vy *= -0.3;
-    }
   }
 
   // Wake / water ripple trail
@@ -469,6 +506,37 @@ function drawRocks() {
   }
 }
 
+function drawHazards() {
+  for (const h of hazards) {
+    const bob = Math.sin(elapsed * 3.2 + h.bobPhase) * 2;
+    const hy = h.y + bob;
+
+    // Warning spikes
+    ctx.strokeStyle = "#8d2b24";
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + elapsed * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(h.x + Math.cos(a) * (h.r - 2), hy + Math.sin(a) * (h.r - 2));
+      ctx.lineTo(h.x + Math.cos(a) * (h.r + 5), hy + Math.sin(a) * (h.r + 5));
+      ctx.stroke();
+    }
+
+    // Mine body
+    ctx.fillStyle = "#2b2d30";
+    ctx.beginPath();
+    ctx.arc(h.x, hy, h.r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Blinking hazard light
+    const blink = Math.sin(elapsed * 6 + h.bobPhase) > 0;
+    ctx.fillStyle = blink ? "#ff4d4d" : "#7a1c1c";
+    ctx.beginPath();
+    ctx.arc(h.x, hy - 2, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function drawPlayer() {
   // Water ripple / wake particles
   for (const w of player.wake) {
@@ -569,6 +637,7 @@ function render() {
   drawShoreline();
   drawIslands();
   drawRocks();
+  drawHazards();
   drawPlayer();
   drawWeather();
 }
