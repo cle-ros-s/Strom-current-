@@ -16,25 +16,45 @@ let gameRunning = false;
 let lastTime = 0;
 let elapsed = 0;
 
-// Coastal clouds
+// Storm clouds
 const clouds = [
-  { x: 110, y: 46, scale: 1.0, speed: 9 },
-  { x: 420, y: 34, scale: 1.25, speed: 6 },
-  { x: 740, y: 58, scale: 0.85, speed: 11 },
+  { x: 90, y: 38, scale: 1.3, speed: 16 },
+  { x: 340, y: 26, scale: 1.6, speed: 12 },
+  { x: 610, y: 44, scale: 1.4, speed: 18 },
+  { x: 840, y: 30, scale: 1.25, speed: 14 },
+];
+
+// Rain particles for stormy weather
+const raindrops = Array.from({ length: 140 }, () => ({
+  x: Math.random() * LOGICAL_WIDTH,
+  y: Math.random() * LOGICAL_HEIGHT,
+  len: 10 + Math.random() * 12,
+  speed: 420 + Math.random() * 180,
+}));
+
+// Lightning state
+let lightningAlpha = 0;
+let nextLightningTimer = 3.5;
+
+// Coastal islands (navigable around, with collision)
+const islands = [
+  { x: 230, y: 270, rx: 56, ry: 34, hasLighthouse: true },
+  { x: 710, y: 350, rx: 68, ry: 40, hasLighthouse: false },
 ];
 
 // Storm current zones in the ocean
 const currents = [
-  { x: 160, y: 215, width: 320, height: 64, vx: 65, vy: 8, label: "Eastward Rip" },
-  { x: 480, y: 335, width: 360, height: 70, vx: -75, vy: -10, label: "Backwash Eddy" },
+  { x: 160, y: 190, width: 320, height: 58, vx: 75, vy: 10, label: "Eastward Rip" },
+  { x: 460, y: 395, width: 380, height: 64, vx: -85, vy: -12, label: "Backwash Eddy" },
 ];
 
 // Coastal rocks / shoals
 const rocks = [
-  { x: 250, y: 300, r: 22 },
-  { x: 640, y: 245, r: 26 },
-  { x: 790, y: 410, r: 20 },
-  { x: 390, y: 420, r: 18 },
+  { x: 120, y: 380, r: 22 },
+  { x: 430, y: 240, r: 26 },
+  { x: 560, y: 300, r: 20 },
+  { x: 840, y: 235, r: 24 },
+  { x: 360, y: 430, r: 18 },
 ];
 
 // Player boat
@@ -81,12 +101,32 @@ function getActiveCurrent(x, y) {
 function update(dt) {
   elapsed += dt;
 
-  // Drift clouds
+  // Drift storm clouds
   for (const cloud of clouds) {
     cloud.x += cloud.speed * dt;
-    if (cloud.x > LOGICAL_WIDTH + 120) {
-      cloud.x = -120;
+    if (cloud.x > LOGICAL_WIDTH + 140) {
+      cloud.x = -140;
     }
+  }
+
+  // Update rain
+  for (const drop of raindrops) {
+    drop.x -= drop.speed * 0.25 * dt;
+    drop.y += drop.speed * dt;
+    if (drop.y > LOGICAL_HEIGHT) {
+      drop.y = -20;
+      drop.x = Math.random() * (LOGICAL_WIDTH + 120);
+    }
+  }
+
+  // Update lightning flash
+  nextLightningTimer -= dt;
+  if (nextLightningTimer <= 0) {
+    lightningAlpha = 0.65;
+    nextLightningTimer = 4 + Math.random() * 6;
+  }
+  if (lightningAlpha > 0) {
+    lightningAlpha = Math.max(0, lightningAlpha - dt * 2.4);
   }
 
   if (!gameRunning) return;
@@ -161,6 +201,22 @@ function update(dt) {
     }
   }
 
+  // Island collision pushback (elliptical)
+  for (const isl of islands) {
+    const dx = player.x - isl.x;
+    const dy = player.y - isl.y;
+    const normX = dx / (isl.rx + player.radius);
+    const normY = dy / (isl.ry + player.radius);
+    const distSq = normX * normX + normY * normY;
+    if (distSq < 1 && distSq > 0.0001) {
+      const dist = Math.sqrt(distSq);
+      player.x = isl.x + (normX / dist) * (isl.rx + player.radius);
+      player.y = isl.y + (normY / dist) * (isl.ry + player.radius);
+      player.vx *= -0.3;
+      player.vy *= -0.3;
+    }
+  }
+
   // Wake trail
   if (speed > 18) {
     player.wake.push({
@@ -183,62 +239,57 @@ function update(dt) {
 }
 
 function drawSkyAndCoast() {
-  // Sky gradient
+  // Stormy survival sky gradient
   const skyGrad = ctx.createLinearGradient(0, 0, 0, HORIZON_Y);
-  skyGrad.addColorStop(0, "#10283c");
-  skyGrad.addColorStop(0.6, "#214e6b");
-  skyGrad.addColorStop(1, "#49829e");
+  skyGrad.addColorStop(0, "#09131c");
+  skyGrad.addColorStop(0.55, "#152a3a");
+  skyGrad.addColorStop(1, "#274759");
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, LOGICAL_WIDTH, HORIZON_Y);
 
-  // Sun glow
-  ctx.fillStyle = "rgba(255, 224, 150, 0.22)";
+  // Distant pale moon behind storm haze
+  ctx.fillStyle = "rgba(190, 220, 235, 0.14)";
   ctx.beginPath();
-  ctx.arc(770, 82, 46, 0, Math.PI * 2);
+  ctx.arc(770, 74, 42, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = "#ffe5a3";
-  ctx.beginPath();
-  ctx.arc(770, 82, 22, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Clouds
-  ctx.fillStyle = "rgba(226, 242, 250, 0.45)";
+  // Dark storm clouds
+  ctx.fillStyle = "rgba(16, 28, 38, 0.78)";
   for (const c of clouds) {
     ctx.beginPath();
-    ctx.arc(c.x, c.y, 18 * c.scale, 0, Math.PI * 2);
-    ctx.arc(c.x + 18 * c.scale, c.y - 6 * c.scale, 22 * c.scale, 0, Math.PI * 2);
-    ctx.arc(c.x + 38 * c.scale, c.y, 16 * c.scale, 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, 20 * c.scale, 0, Math.PI * 2);
+    ctx.arc(c.x + 22 * c.scale, c.y - 7 * c.scale, 25 * c.scale, 0, Math.PI * 2);
+    ctx.arc(c.x + 46 * c.scale, c.y, 19 * c.scale, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Distant coastal headland
-  ctx.fillStyle = "#163547";
+  // Distant coastal headland silhouette
+  ctx.fillStyle = "#0c1b26";
   ctx.beginPath();
   ctx.moveTo(0, HORIZON_Y);
-  ctx.lineTo(130, HORIZON_Y - 28);
-  ctx.lineTo(250, HORIZON_Y - 12);
-  ctx.lineTo(360, HORIZON_Y);
+  ctx.lineTo(130, HORIZON_Y - 32);
+  ctx.lineTo(250, HORIZON_Y - 14);
+  ctx.lineTo(380, HORIZON_Y);
   ctx.closePath();
   ctx.fill();
 }
 
 function drawOcean() {
   const oceanGrad = ctx.createLinearGradient(0, HORIZON_Y, 0, SHORE_Y);
-  oceanGrad.addColorStop(0, "#124c6b");
-  oceanGrad.addColorStop(0.55, "#0d3a54");
-  oceanGrad.addColorStop(1, "#18627a");
+  oceanGrad.addColorStop(0, "#092638");
+  oceanGrad.addColorStop(0.55, "#071e2e");
+  oceanGrad.addColorStop(1, "#0d3547");
   ctx.fillStyle = oceanGrad;
   ctx.fillRect(0, HORIZON_Y, LOGICAL_WIDTH, SHORE_Y - HORIZON_Y);
 
-  // Animated wave lines
-  ctx.strokeStyle = "rgba(173, 232, 255, 0.16)";
+  // Choppy animated storm wave lines
+  ctx.strokeStyle = "rgba(155, 215, 235, 0.18)";
   ctx.lineWidth = 2;
-  for (let row = 0; row < 6; row++) {
-    const baseY = HORIZON_Y + 28 + row * 48;
+  for (let row = 0; row < 7; row++) {
+    const baseY = HORIZON_Y + 22 + row * 44;
     ctx.beginPath();
-    for (let x = 0; x <= LOGICAL_WIDTH; x += 24) {
-      const y = baseY + Math.sin(x * 0.025 + elapsed * 2.2 + row) * 4;
+    for (let x = 0; x <= LOGICAL_WIDTH; x += 20) {
+      const y = baseY + Math.sin(x * 0.035 + elapsed * 3.1 + row) * 5;
       if (x === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
@@ -247,20 +298,63 @@ function drawOcean() {
 
   // Storm current zones
   for (const c of currents) {
-    ctx.fillStyle = "rgba(72, 202, 228, 0.12)";
+    ctx.fillStyle = "rgba(72, 202, 228, 0.1)";
     ctx.fillRect(c.x, c.y, c.width, c.height);
 
-    ctx.strokeStyle = "rgba(144, 224, 239, 0.35)";
+    ctx.strokeStyle = "rgba(144, 224, 239, 0.32)";
     ctx.lineWidth = 1.5;
     const dir = Math.sign(c.vx);
     for (let i = 0; i < 4; i++) {
-      const offset = ((elapsed * 45 * dir + i * 75) % c.width + c.width) % c.width;
+      const offset = ((elapsed * 55 * dir + i * 75) % c.width + c.width) % c.width;
       const sx = c.x + offset;
-      const sy = c.y + 16 + i * 12;
+      const sy = c.y + 14 + i * 12;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + 22 * dir, sy);
+      ctx.lineTo(sx + 24 * dir, sy);
       ctx.stroke();
+    }
+  }
+}
+
+function drawIslands() {
+  for (const isl of islands) {
+    // Churning surf ring
+    ctx.strokeStyle = "rgba(210, 240, 250, 0.32)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(
+      isl.x,
+      isl.y,
+      isl.rx + 6 + Math.sin(elapsed * 3) * 2,
+      isl.ry + 5 + Math.sin(elapsed * 3) * 1.5,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.stroke();
+
+    // Wet sand shore
+    ctx.fillStyle = "#9c8559";
+    ctx.beginPath();
+    ctx.ellipse(isl.x, isl.y, isl.rx, isl.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rocky / grassy island interior
+    ctx.fillStyle = "#2d4a3e";
+    ctx.beginPath();
+    ctx.ellipse(isl.x, isl.y - 3, isl.rx * 0.72, isl.ry * 0.68, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Optional weathered lighthouse beacon
+    if (isl.hasLighthouse) {
+      ctx.fillStyle = "#cfd8dc";
+      ctx.fillRect(isl.x - 5, isl.y - 32, 10, 24);
+      ctx.fillStyle = "#b83b2a";
+      ctx.fillRect(isl.x - 6, isl.y - 22, 12, 6);
+      ctx.fillStyle = "#ffe082";
+      ctx.beginPath();
+      ctx.arc(isl.x, isl.y - 34, 4, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 }
@@ -346,13 +440,33 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function drawWeather() {
+  // Slanted storm rain
+  ctx.strokeStyle = "rgba(195, 225, 240, 0.28)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (const drop of raindrops) {
+    ctx.moveTo(drop.x, drop.y);
+    ctx.lineTo(drop.x - drop.len * 0.25, drop.y + drop.len);
+  }
+  ctx.stroke();
+
+  // Lightning flash overlay
+  if (lightningAlpha > 0) {
+    ctx.fillStyle = `rgba(215, 235, 255, ${lightningAlpha * 0.35})`;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  }
+}
+
 function render() {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   drawSkyAndCoast();
   drawOcean();
   drawShoreline();
+  drawIslands();
   drawRocks();
   drawPlayer();
+  drawWeather();
 }
 
 function gameLoop(timestamp) {

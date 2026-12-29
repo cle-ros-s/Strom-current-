@@ -9,8 +9,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at top, #153243 0%, #0a1924 65%, #050d14 100%);
-  color: #e6f2f8;
+  background: radial-gradient(circle at top, #0f202c 0%, #071017 60%, #03070b 100%);
+  color: #dcebf2;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   padding: 16px;
 }
