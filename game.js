@@ -369,8 +369,9 @@ function resolveCollisions() {
 function update(dt) {
   elapsed += dt;
 
-  // Oscillating strong wind gusts
-  windGust = 0.8 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 0.65));
+  // Oscillating strong wind gusts (intensified on level 2+)
+  const stormBoost = level >= 2 ? 0.35 : 0;
+  windGust = 0.8 + stormBoost + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 0.65));
 
   // Drift storm clouds (accelerated by wind gusts)
   for (const cloud of clouds) {
@@ -420,11 +421,11 @@ function update(dt) {
     }
   }
 
-  // Update lightning flash
+  // Update lightning flash (more frequent on level 2+)
   nextLightningTimer -= dt;
   if (nextLightningTimer <= 0) {
-    lightningAlpha = 0.65;
-    nextLightningTimer = 4 + Math.random() * 6;
+    lightningAlpha = level >= 2 ? 0.85 : 0.65;
+    nextLightningTimer = level >= 2 ? 2.2 + Math.random() * 3.5 : 4 + Math.random() * 6;
   }
   if (lightningAlpha > 0) {
     lightningAlpha = Math.max(0, lightningAlpha - dt * 2.4);
@@ -468,6 +469,11 @@ function update(dt) {
     player.isMoving = true;
   } else {
     player.isMoving = false;
+  }
+
+  // Apply storm crosswind push on level 2+
+  if (level >= 2) {
+    player.vx -= 24 * windGust * dt;
   }
 
   // Apply storm current force & hazardous current health drain
