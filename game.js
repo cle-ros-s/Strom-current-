@@ -423,26 +423,47 @@ function drawOcean() {
     ctx.stroke();
   }
 
-  // Storm current zones (visualized with live direction & strength)
+  // Storm current zones (visualized with live directional arrows & strength)
   for (const c of currents) {
     const alpha = 0.06 + (c.strength / 110) * 0.14;
     ctx.fillStyle = `rgba(72, 202, 228, ${alpha.toFixed(3)})`;
     ctx.fillRect(c.x, c.y, c.width, c.height);
 
-    const speed = Math.hypot(c.vx, c.vy) || 1;
-    const ux = c.vx / speed;
-    const uy = c.vy / speed;
+    const angle = Math.atan2(c.vy, c.vx);
+    const arrowAlpha = (0.28 + (c.strength / 110) * 0.5).toFixed(3);
+    ctx.strokeStyle = `rgba(144, 224, 239, ${arrowAlpha})`;
+    ctx.fillStyle = `rgba(144, 224, 239, ${arrowAlpha})`;
+    ctx.lineWidth = 2;
 
-    ctx.strokeStyle = `rgba(144, 224, 239, ${(0.18 + (c.strength / 110) * 0.35).toFixed(3)})`;
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < 5; i++) {
-      const travel = (elapsed * (30 + c.strength * 0.5) + i * 64) % c.width;
-      const sx = c.x + ((travel * (ux >= 0 ? 1 : -1) + c.width) % c.width);
-      const sy = c.y + 12 + i * 11;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + ux * 20, sy + uy * 20);
-      ctx.stroke();
+    const cols = 4;
+    const rows = 2;
+    const pulseOffset = ((elapsed * (25 + c.strength * 0.35)) % 24) - 12;
+
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const ax = c.x + ((col + 0.5) / cols) * c.width + Math.cos(angle) * pulseOffset;
+        const ay = c.y + ((r + 0.5) / rows) * c.height + Math.sin(angle) * pulseOffset;
+
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(angle);
+
+        // Arrow shaft
+        ctx.beginPath();
+        ctx.moveTo(-10, 0);
+        ctx.lineTo(8, 0);
+        ctx.stroke();
+
+        // Arrowhead
+        ctx.beginPath();
+        ctx.moveTo(11, 0);
+        ctx.lineTo(4, -4.5);
+        ctx.lineTo(4, 4.5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
     }
   }
 }
