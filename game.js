@@ -260,7 +260,14 @@ function addScore(points) {
   hudScore.textContent = `Score: ${score}`;
 }
 
+function getLevelResourceCap() {
+  return level >= 2 ? Math.min(4, level) + 1 : Infinity;
+}
+
 function collectResources() {
+  const cap = getLevelResourceCap();
+  if (levelSuppliesCollected >= cap) return;
+
   for (let i = resources.length - 1; i >= 0; i--) {
     const res = resources[i];
     const dist = Math.hypot(player.x - res.x, player.y - res.y);
@@ -269,13 +276,17 @@ function collectResources() {
       updateHealthHUD();
       suppliesCollected += 1;
       levelSuppliesCollected += 1;
-      hudSupplies.textContent = `Supplies: ${suppliesCollected}`;
+      hudSupplies.textContent =
+        level >= 2
+          ? `Supplies: ${levelSuppliesCollected}/${cap}`
+          : `Supplies: ${suppliesCollected}`;
       addScore(res.kind.points);
 
       // Respawn at a new floating position
       res.x = 80 + Math.random() * (LOGICAL_WIDTH - 160);
       res.y = HORIZON_Y + 36 + Math.random() * (SHORE_Y - HORIZON_Y - 60);
       res.kind = RESOURCE_TYPES[Math.floor(Math.random() * RESOURCE_TYPES.length)];
+      break;
     }
   }
 }
@@ -1045,6 +1056,7 @@ startBtn.addEventListener("click", () => {
     timeRemaining = Math.max(25, 45 - (level - 1) * 3);
     hudLevel.textContent = `Level: ${level}`;
     hudTimer.textContent = `Time: ${Math.ceil(timeRemaining)}s`;
+    hudSupplies.textContent = `Supplies: 0/${getLevelResourceCap()}`;
     safeZone.x = safeZone.x > LOGICAL_WIDTH * 0.5 ? 110 + Math.random() * 180 : 660 + Math.random() * 200;
   } else if (player.health <= 0 || timeRemaining <= 0) {
     resetPlayer();
