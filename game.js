@@ -11,6 +11,7 @@ const hudSupplies = document.getElementById("hud-supplies");
 const hudScore = document.getElementById("hud-score");
 const hudLevel = document.getElementById("hud-level");
 const hudTimer = document.getElementById("hud-timer");
+const muteBtn = document.getElementById("muteBtn");
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -281,6 +282,7 @@ function collectResources() {
           ? `Supplies: ${levelSuppliesCollected}/${cap}`
           : `Supplies: ${suppliesCollected}`;
       addScore(res.kind.points);
+      if (typeof StromAudio !== "undefined") StromAudio.playCollect();
 
       // Respawn at a new floating position
       res.x = 80 + Math.random() * (LOGICAL_WIDTH - 160);
@@ -315,6 +317,7 @@ function checkSafeDestination() {
   const dist = Math.hypot(player.x - safeZone.x, player.y - safeZone.y);
   if (dist < player.radius + safeZone.r) {
     addScore(200);
+    if (typeof StromAudio !== "undefined") StromAudio.playLevelComplete();
     if (level === 1) {
       triggerLevel1Victory();
       return;
@@ -1049,6 +1052,7 @@ function gameLoop(timestamp) {
 }
 
 startBtn.addEventListener("click", () => {
+  if (typeof StromAudio !== "undefined") StromAudio.init();
   if (levelCompletePending) {
     levelCompletePending = false;
     level += 1;
@@ -1066,6 +1070,16 @@ startBtn.addEventListener("click", () => {
   gameRunning = true;
   startOverlay.classList.add("hidden");
 });
+
+if (muteBtn) {
+  muteBtn.addEventListener("click", () => {
+    if (typeof StromAudio !== "undefined") {
+      StromAudio.init();
+      const isMuted = StromAudio.toggleMute();
+      muteBtn.textContent = isMuted ? "Sound: Off" : "Sound: On";
+    }
+  });
+}
 
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("keyup", handleKeyUp);
