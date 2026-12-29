@@ -25,12 +25,23 @@ const clouds = [
 ];
 
 // Rain particles for stormy weather
-const raindrops = Array.from({ length: 140 }, () => ({
+const raindrops = Array.from({ length: 200 }, () => ({
   x: Math.random() * LOGICAL_WIDTH,
   y: Math.random() * LOGICAL_HEIGHT,
-  len: 10 + Math.random() * 12,
-  speed: 420 + Math.random() * 180,
+  len: 12 + Math.random() * 14,
+  speed: 480 + Math.random() * 200,
 }));
+
+// Wind streaks for strong gusts
+const windStreaks = Array.from({ length: 14 }, () => ({
+  x: Math.random() * LOGICAL_WIDTH,
+  y: 40 + Math.random() * (LOGICAL_HEIGHT - 80),
+  len: 45 + Math.random() * 65,
+  speed: 260 + Math.random() * 160,
+  alpha: 0.08 + Math.random() * 0.14,
+}));
+
+let windGust = 1.0;
 
 // Lightning state
 let lightningAlpha = 0;
@@ -208,21 +219,33 @@ function resolveCollisions() {
 function update(dt) {
   elapsed += dt;
 
-  // Drift storm clouds
+  // Oscillating strong wind gusts
+  windGust = 0.8 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 0.65));
+
+  // Drift storm clouds (accelerated by wind gusts)
   for (const cloud of clouds) {
-    cloud.x += cloud.speed * dt;
+    cloud.x += cloud.speed * windGust * dt;
     if (cloud.x > LOGICAL_WIDTH + 140) {
       cloud.x = -140;
     }
   }
 
-  // Update rain
+  // Update rain (slanted by strong wind)
   for (const drop of raindrops) {
-    drop.x -= drop.speed * 0.25 * dt;
+    drop.x -= drop.speed * 0.32 * windGust * dt;
     drop.y += drop.speed * dt;
     if (drop.y > LOGICAL_HEIGHT) {
       drop.y = -20;
-      drop.x = Math.random() * (LOGICAL_WIDTH + 120);
+      drop.x = Math.random() * (LOGICAL_WIDTH + 180);
+    }
+  }
+
+  // Update wind streaks
+  for (const w of windStreaks) {
+    w.x -= w.speed * windGust * dt;
+    if (w.x + w.len < 0) {
+      w.x = LOGICAL_WIDTH + 40;
+      w.y = 40 + Math.random() * (LOGICAL_HEIGHT - 80);
     }
   }
 
@@ -354,13 +377,13 @@ function drawSkyAndCoast() {
   ctx.arc(770, 74, 42, 0, Math.PI * 2);
   ctx.fill();
 
-  // Dark storm clouds
-  ctx.fillStyle = "rgba(16, 28, 38, 0.78)";
+  // Dark layered storm clouds
   for (const c of clouds) {
+    ctx.fillStyle = lightningAlpha > 0.2 ? "rgba(42, 62, 80, 0.85)" : "rgba(12, 21, 30, 0.86)";
     ctx.beginPath();
-    ctx.arc(c.x, c.y, 20 * c.scale, 0, Math.PI * 2);
-    ctx.arc(c.x + 22 * c.scale, c.y - 7 * c.scale, 25 * c.scale, 0, Math.PI * 2);
-    ctx.arc(c.x + 46 * c.scale, c.y, 19 * c.scale, 0, Math.PI * 2);
+    ctx.arc(c.x, c.y, 22 * c.scale, 0, Math.PI * 2);
+    ctx.arc(c.x + 24 * c.scale, c.y - 8 * c.scale, 27 * c.scale, 0, Math.PI * 2);
+    ctx.arc(c.x + 50 * c.scale, c.y, 21 * c.scale, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -383,14 +406,17 @@ function drawOcean() {
   ctx.fillStyle = oceanGrad;
   ctx.fillRect(0, HORIZON_Y, LOGICAL_WIDTH, SHORE_Y - HORIZON_Y);
 
-  // Choppy animated storm wave lines
-  ctx.strokeStyle = "rgba(155, 215, 235, 0.18)";
+  // Choppy animated storm wave lines & whitecaps
   ctx.lineWidth = 2;
   for (let row = 0; row < 7; row++) {
     const baseY = HORIZON_Y + 22 + row * 44;
+    ctx.strokeStyle = row % 2 === 0 ? "rgba(165, 225, 245, 0.22)" : "rgba(120, 190, 220, 0.14)";
     ctx.beginPath();
-    for (let x = 0; x <= LOGICAL_WIDTH; x += 20) {
-      const y = baseY + Math.sin(x * 0.035 + elapsed * 3.1 + row) * 5;
+    for (let x = 0; x <= LOGICAL_WIDTH; x += 18) {
+      const y =
+        baseY +
+        Math.sin(x * 0.035 + elapsed * 3.4 + row) * 5.5 +
+        Math.cos(x * 0.015 - elapsed * 1.8) * 2.5;
       if (x === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
@@ -613,13 +639,23 @@ function drawPlayer() {
 }
 
 function drawWeather() {
+  // Sweeping strong wind streaks
+  for (const w of windStreaks) {
+    ctx.strokeStyle = `rgba(185, 220, 238, ${(w.alpha * windGust).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(w.x, w.y);
+    ctx.lineTo(w.x + w.len, w.y + 4);
+    ctx.stroke();
+  }
+
   // Slanted storm rain
-  ctx.strokeStyle = "rgba(195, 225, 240, 0.28)";
+  ctx.strokeStyle = "rgba(195, 225, 240, 0.32)";
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   for (const drop of raindrops) {
     ctx.moveTo(drop.x, drop.y);
-    ctx.lineTo(drop.x - drop.len * 0.25, drop.y + drop.len);
+    ctx.lineTo(drop.x - drop.len * 0.32 * windGust, drop.y + drop.len);
   }
   ctx.stroke();
 
