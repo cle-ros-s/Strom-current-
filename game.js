@@ -129,6 +129,22 @@ const safeZone = {
   r: 26,
 };
 
+// Interactive environmental switch & water gate
+const envSwitch = {
+  x: 340,
+  y: 205,
+  r: 15,
+  activated: false,
+};
+
+const waterGate = {
+  x: 615,
+  y: SHORE_Y - 115,
+  width: 16,
+  height: 145,
+  open: false,
+};
+
 let suppliesCollected = 0;
 let levelSuppliesCollected = 0;
 let score = 0;
@@ -230,6 +246,8 @@ function resetPlayer() {
   score = 0;
   level = 1;
   timeRemaining = 45;
+  envSwitch.activated = false;
+  waterGate.open = false;
   hudSupplies.textContent = "Supplies: 0";
   hudScore.textContent = "Score: 0";
   hudLevel.textContent = "Level: 1";
@@ -363,6 +381,24 @@ function resolveCollisions() {
         }
       }
     }
+
+    // Closed water gate (AABB vs player circle)
+    if (!waterGate.open) {
+      const closestX = Math.max(waterGate.x, Math.min(player.x, waterGate.x + waterGate.width));
+      const closestY = Math.max(waterGate.y, Math.min(player.y, waterGate.y + waterGate.height));
+      resolveCircleCollision(closestX, closestY, 0, 0.2);
+    }
+  }
+}
+
+function checkEnvSwitch() {
+  if (envSwitch.activated) return;
+  const dist = Math.hypot(player.x - envSwitch.x, player.y - envSwitch.y);
+  if (dist < player.radius + envSwitch.r) {
+    envSwitch.activated = true;
+    waterGate.open = true;
+    // Redirect primary current toward the opened safe route
+    currents[0].baseAngle += Math.PI;
   }
 }
 
@@ -511,6 +547,7 @@ function update(dt) {
   player.y = Math.max(HORIZON_Y + 18, Math.min(LOGICAL_HEIGHT - 18, player.y));
 
   resolveCollisions();
+  checkEnvSwitch();
   collectResources();
   checkSafeDestination();
 
@@ -737,6 +774,38 @@ function drawRocks() {
   }
 }
 
+function drawSwitchAndGate() {
+  // Environmental switch buoy
+  ctx.save();
+  ctx.strokeStyle = envSwitch.activated ? "#4cc9a0" : "#ffd166";
+  ctx.fillStyle = envSwitch.activated ? "rgba(76, 201, 160, 0.25)" : "rgba(255, 209, 102, 0.25)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(envSwitch.x, envSwitch.y, envSwitch.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = envSwitch.activated ? "#4cc9a0" : "#ffd166";
+  ctx.font = "bold 9px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(envSwitch.activated ? "OPEN" : "GATE SW", envSwitch.x, envSwitch.y + 3);
+  ctx.restore();
+
+  // Water gate barrier
+  if (!waterGate.open) {
+    ctx.fillStyle = "#5c6b73";
+    ctx.fillRect(waterGate.x, waterGate.y, waterGate.width, waterGate.height);
+    ctx.strokeStyle = "#e76f51";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(waterGate.x, waterGate.y, waterGate.width, waterGate.height);
+  } else {
+    ctx.strokeStyle = "rgba(76, 201, 160, 0.35)";
+    ctx.setLineDash([5, 5]);
+    ctx.strokeRect(waterGate.x, waterGate.y, waterGate.width, waterGate.height);
+    ctx.setLineDash([]);
+  }
+}
+
 function drawSafeZone() {
   const required = getRequiredSupplies();
   const unlocked = levelSuppliesCollected >= required;
@@ -948,6 +1017,7 @@ function render() {
   drawSkyAndCoast();
   drawOcean();
   drawShoreline();
+  drawSwitchAndGate();
   drawSafeZone();
   drawIslands();
   drawRocks();
