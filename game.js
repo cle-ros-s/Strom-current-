@@ -12,6 +12,8 @@ const hudScore = document.getElementById("hud-score");
 const hudLevel = document.getElementById("hud-level");
 const hudTimer = document.getElementById("hud-timer");
 const muteBtn = document.getElementById("muteBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+const restartBtn = document.getElementById("restartBtn");
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -152,6 +154,7 @@ let score = 0;
 let level = 1;
 let timeRemaining = 45;
 let levelCompletePending = false;
+let isPaused = false;
 
 // Player character
 const player = {
@@ -1051,8 +1054,31 @@ function gameLoop(timestamp) {
   requestAnimationFrame(gameLoop);
 }
 
+function togglePause() {
+  if (!gameRunning && !isPaused) return;
+  isPaused = !isPaused;
+  if (isPaused) {
+    gameRunning = false;
+    const title = startOverlay.querySelector("h2");
+    const desc = startOverlay.querySelector("p");
+    if (title) title.textContent = "PAUSED";
+    if (desc) desc.textContent = "Take a breather from the storm.";
+    startBtn.textContent = "Resume";
+    startOverlay.classList.remove("hidden");
+    if (pauseBtn) pauseBtn.textContent = "Resume";
+  } else {
+    gameRunning = true;
+    startOverlay.classList.add("hidden");
+    if (pauseBtn) pauseBtn.textContent = "Pause";
+  }
+}
+
 startBtn.addEventListener("click", () => {
   if (typeof StromAudio !== "undefined") StromAudio.init();
+  if (isPaused) {
+    togglePause();
+    return;
+  }
   if (levelCompletePending) {
     levelCompletePending = false;
     level += 1;
@@ -1070,6 +1096,22 @@ startBtn.addEventListener("click", () => {
   gameRunning = true;
   startOverlay.classList.add("hidden");
 });
+
+if (pauseBtn) {
+  pauseBtn.addEventListener("click", togglePause);
+}
+
+if (restartBtn) {
+  restartBtn.addEventListener("click", () => {
+    if (typeof StromAudio !== "undefined") StromAudio.init();
+    isPaused = false;
+    levelCompletePending = false;
+    if (pauseBtn) pauseBtn.textContent = "Pause";
+    resetPlayer();
+    gameRunning = true;
+    startOverlay.classList.add("hidden");
+  });
+}
 
 if (muteBtn) {
   muteBtn.addEventListener("click", () => {

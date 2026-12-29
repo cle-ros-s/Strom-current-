@@ -69,6 +69,23 @@ body {
   transition: width 0.15s ease;
 }
 
+.mute-btn,
+.hud-btn {
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #dcebf2;
+  background: rgba(139, 224, 255, 0.14);
+  border: 1px solid rgba(139, 224, 255, 0.35);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.mute-btn:hover,
+.hud-btn:hover {
+  background: rgba(139, 224, 255, 0.25);
+}
+
 .canvas-wrapper {
   position: relative;
   width: 100%;
