@@ -104,9 +104,9 @@ const rocks = [
 
 // Dangerous objects (spiked sea mines / wreckage hazards)
 const hazards = [
-  { x: 320, y: 215, r: 14, bobPhase: 0.4 },
-  { x: 510, y: 410, r: 15, bobPhase: 1.8 },
-  { x: 640, y: 220, r: 14, bobPhase: 3.1 },
+  { x: 320, y: 215, r: 14, bobPhase: 0.4, vx: 42, vy: 18 },
+  { x: 510, y: 410, r: 15, bobPhase: 1.8, vx: -50, vy: -22 },
+  { x: 640, y: 220, r: 14, bobPhase: 3.1, vx: 36, vy: 28 },
 ];
 
 // Floating survival resources (food, energy, rescue supplies)
@@ -130,6 +130,7 @@ const safeZone = {
 };
 
 let suppliesCollected = 0;
+let levelSuppliesCollected = 0;
 let score = 0;
 let level = 1;
 let timeRemaining = 45;
@@ -224,6 +225,7 @@ function resetPlayer() {
   player.invulnTimer = 0;
   player.wake = [];
   suppliesCollected = 0;
+  levelSuppliesCollected = 0;
   score = 0;
   level = 1;
   timeRemaining = 45;
@@ -247,6 +249,7 @@ function collectResources() {
       player.health = Math.min(player.maxHealth, player.health + res.kind.heal);
       updateHealthHUD();
       suppliesCollected += 1;
+      levelSuppliesCollected += 1;
       hudSupplies.textContent = `Supplies: ${suppliesCollected}`;
       addScore(res.kind.points);
 
@@ -258,11 +261,19 @@ function collectResources() {
   }
 }
 
+function getRequiredSupplies() {
+  return level === 1 ? 0 : Math.min(4, level);
+}
+
 function checkSafeDestination() {
+  const required = getRequiredSupplies();
+  if (levelSuppliesCollected < required) return;
+
   const dist = Math.hypot(player.x - safeZone.x, player.y - safeZone.y);
   if (dist < player.radius + safeZone.r) {
     addScore(200);
     level += 1;
+    levelSuppliesCollected = 0;
     timeRemaining = Math.max(25, 45 - (level - 1) * 3);
     hudLevel.textContent = `Level: ${level}`;
     hudTimer.textContent = `Time: ${Math.ceil(timeRemaining)}s`;
@@ -370,13 +381,25 @@ function update(dt) {
     }
   }
 
-  // Update changing ocean currents (varying strength & shifting direction)
+  // Update changing ocean currents (strength scales with level)
+  const levelScale = 1 + (level - 1) * 0.18;
   for (const c of currents) {
     const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsed * c.freq + c.phase));
     const angle = c.baseAngle + Math.sin(elapsed * c.turnSpeed + c.phase) * 1.15;
-    c.strength = c.baseStrength * pulse;
+    c.strength = c.baseStrength * pulse * levelScale;
     c.vx = Math.cos(angle) * c.strength;
     c.vy = Math.sin(angle) * c.strength;
+  }
+
+  // Move hazards on level 2+
+  if (level >= 2) {
+    const hazardScale = 1 + (level - 2) * 0.2;
+    for (const h of hazards) {
+      h.x += h.vx * hazardScale * dt;
+      h.y += h.vy * hazardScale * dt;
+      if (h.x < 40 || h.x > LOGICAL_WIDTH - 40) h.vx *= -1;
+      if (h.y < HORIZON_Y + 30 || h.y > SHORE_Y - 30) h.vy *= -1;
+    }
   }
 
   // Update lightning flash
@@ -691,20 +714,22 @@ function drawRocks() {
 }
 
 function drawSafeZone() {
+  const required = getRequiredSupplies();
+  const unlocked = levelSuppliesCollected >= required;
   const pulse = 1 + Math.sin(elapsed * 4) * 0.12;
   ctx.save();
-  ctx.strokeStyle = "rgba(76, 201, 160, 0.85)";
-  ctx.fillStyle = "rgba(76, 201, 160, 0.18)";
+  ctx.strokeStyle = unlocked ? "rgba(76, 201, 160, 0.85)" : "rgba(244, 162, 97, 0.7)";
+  ctx.fillStyle = unlocked ? "rgba(76, 201, 160, 0.18)" : "rgba(244, 162, 97, 0.12)";
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   ctx.arc(safeZone.x, safeZone.y, safeZone.r * pulse, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = "#d8fff1";
+  ctx.fillStyle = unlocked ? "#d8fff1" : "#ffe0b5";
   ctx.font = "bold 10px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("SAFE", safeZone.x, safeZone.y + 3);
+  ctx.fillText(unlocked ? "SAFE" : `NEED ${required - levelSuppliesCollected}`, safeZone.x, safeZone.y + 3);
   ctx.restore();
 }
 
