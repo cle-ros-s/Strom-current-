@@ -182,7 +182,8 @@ function handleWindowBlur() {
 }
 
 function getActiveCurrent(x, y) {
-  for (const c of currents) {
+  const activeList = level === 1 ? currents.slice(0, 1) : currents;
+  for (const c of activeList) {
     if (x >= c.x && x <= c.x + c.width && y >= c.y && y <= c.y + c.height) {
       return c;
     }
@@ -293,14 +294,17 @@ function resolveCircleCollision(cx, cy, cr, bounce = 0.25) {
 }
 
 function resolveCollisions() {
+  const activeRocks = level === 1 ? rocks.slice(0, 2) : rocks;
+  const activeHazards = level === 1 ? hazards.slice(0, 1) : hazards;
+
   for (let pass = 0; pass < 2; pass++) {
     // Rocks
-    for (const rock of rocks) {
+    for (const rock of activeRocks) {
       resolveCircleCollision(rock.x, rock.y, rock.r, 0.2);
     }
 
     // Dangerous objects
-    for (const h of hazards) {
+    for (const h of activeHazards) {
       if (resolveCircleCollision(h.x, h.y, h.r, 0.65) && player.invulnTimer <= 0) {
         player.invulnTimer = 0.8;
         damagePlayer(20);
@@ -555,7 +559,8 @@ function drawOcean() {
   }
 
   // Storm current zones (visualized with live directional arrows & strength)
-  for (const c of currents) {
+  const activeCurrents = level === 1 ? currents.slice(0, 1) : currents;
+  for (const c of activeCurrents) {
     const alpha = 0.06 + (c.strength / 110) * 0.14;
     ctx.fillStyle = `rgba(72, 202, 228, ${alpha.toFixed(3)})`;
     ctx.fillRect(c.x, c.y, c.width, c.height);
@@ -663,7 +668,8 @@ function drawShoreline() {
 }
 
 function drawRocks() {
-  for (const rock of rocks) {
+  const activeRocks = level === 1 ? rocks.slice(0, 2) : rocks;
+  for (const rock of activeRocks) {
     // Foam ring
     ctx.strokeStyle = "rgba(215, 244, 255, 0.35)";
     ctx.lineWidth = 2;
@@ -731,7 +737,8 @@ function drawResources() {
 }
 
 function drawHazards() {
-  for (const h of hazards) {
+  const activeHazards = level === 1 ? hazards.slice(0, 1) : hazards;
+  for (const h of activeHazards) {
     const bob = Math.sin(elapsed * 3.2 + h.bobPhase) * 2;
     const hy = h.y + bob;
 
@@ -867,6 +874,26 @@ function drawWeather() {
   }
 }
 
+function drawLevelGuide() {
+  if (level !== 1 || !gameRunning) return;
+  ctx.save();
+  ctx.fillStyle = "rgba(7, 22, 34, 0.72)";
+  ctx.beginPath();
+  ctx.roundRect(170, 160, 620, 28, 8);
+  ctx.fill();
+
+  ctx.fillStyle = "#cdeeff";
+  ctx.font = "600 12.5px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(
+    "Level 1 Guide: Watch the water arrows — currents shift over time. Steer with WASD / Arrows to reach SAFE!",
+    LOGICAL_WIDTH / 2,
+    174
+  );
+  ctx.restore();
+}
+
 function render() {
   ctx.clearRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
   drawSkyAndCoast();
@@ -879,6 +906,7 @@ function render() {
   drawHazards();
   drawPlayer();
   drawWeather();
+  drawLevelGuide();
 }
 
 function gameLoop(timestamp) {
