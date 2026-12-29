@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Strom Current — 2D Coastal Game</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="game-header">
+      <h1>STROM CURRENT</h1>
+      <div class="hud">
+        <span id="hud-speed">Speed: 0 kn</span>
+        <span id="hud-current">Current: Calm</span>
+      </div>
+    </header>
+
+    <div class="canvas-wrapper">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+      <div id="startOverlay" class="overlay">
+        <div class="overlay-card">
+          <h2>STROM CURRENT</h2>
+          <p>Navigate the coastal waters, ride the currents, and steer clear of the rocky shoals.</p>
+          <p class="controls-hint">Controls: <strong>WASD</strong> or <strong>Arrow Keys</strong> to steer &amp; throttle</p>
+          <button id="startBtn" type="button">Launch Boat</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
