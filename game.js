@@ -9,6 +9,8 @@ const hudHealth = document.getElementById("hud-health");
 const healthFill = document.getElementById("healthFill");
 const hudSupplies = document.getElementById("hud-supplies");
 const hudScore = document.getElementById("hud-score");
+const hudLevel = document.getElementById("hud-level");
+const hudTimer = document.getElementById("hud-timer");
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 540;
@@ -129,6 +131,8 @@ const safeZone = {
 
 let suppliesCollected = 0;
 let score = 0;
+let level = 1;
+let timeRemaining = 45;
 
 // Player character
 const player = {
@@ -200,12 +204,12 @@ function updateHealthHUD() {
   healthFill.style.width = `${pct}%`;
 }
 
-function triggerGameOver() {
+function triggerGameOver(reason = "The storm overwhelmed you. Watch out for sea mines and hazardous currents.") {
   gameRunning = false;
   const title = startOverlay.querySelector("h2");
   const desc = startOverlay.querySelector("p");
-  if (title) title.textContent = "SWEPT AWAY";
-  if (desc) desc.textContent = "The storm overwhelmed you. Watch out for sea mines and hazardous currents.";
+  if (title) title.textContent = reason.includes("Time") ? "TIME'S UP" : "SWEPT AWAY";
+  if (desc) desc.textContent = reason;
   startBtn.textContent = "Try Again";
   startOverlay.classList.remove("hidden");
 }
@@ -220,8 +224,12 @@ function resetPlayer() {
   player.wake = [];
   suppliesCollected = 0;
   score = 0;
+  level = 1;
+  timeRemaining = 45;
   hudSupplies.textContent = "Supplies: 0";
   hudScore.textContent = "Score: 0";
+  hudLevel.textContent = "Level: 1";
+  hudTimer.textContent = "Time: 45s";
   updateHealthHUD();
 }
 
@@ -253,6 +261,10 @@ function checkSafeDestination() {
   const dist = Math.hypot(player.x - safeZone.x, player.y - safeZone.y);
   if (dist < player.radius + safeZone.r) {
     addScore(200);
+    level += 1;
+    timeRemaining = Math.max(25, 45 - (level - 1) * 3);
+    hudLevel.textContent = `Level: ${level}`;
+    hudTimer.textContent = `Time: ${Math.ceil(timeRemaining)}s`;
     // Relocate safe destination to the opposite side of the shoreline
     safeZone.x = safeZone.x > LOGICAL_WIDTH * 0.5 ? 110 + Math.random() * 180 : 660 + Math.random() * 200;
   }
@@ -374,6 +386,13 @@ function update(dt) {
   }
 
   if (!gameRunning) return;
+
+  timeRemaining = Math.max(0, timeRemaining - dt);
+  hudTimer.textContent = `Time: ${Math.ceil(timeRemaining)}s`;
+  if (timeRemaining <= 0) {
+    triggerGameOver("Time ran out before you reached the safe destination.");
+    return;
+  }
 
   if (player.invulnTimer > 0) {
     player.invulnTimer = Math.max(0, player.invulnTimer - dt);
@@ -872,7 +891,7 @@ function gameLoop(timestamp) {
 }
 
 startBtn.addEventListener("click", () => {
-  if (player.health <= 0) {
+  if (player.health <= 0 || timeRemaining <= 0) {
     resetPlayer();
   }
   gameRunning = true;
