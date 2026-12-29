@@ -113,11 +113,20 @@ function handleKeyDown(e) {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(e.key)) {
     e.preventDefault();
   }
+  if (!gameRunning && (e.key === "Enter" || e.key === " ")) {
+    gameRunning = true;
+    startOverlay.classList.add("hidden");
+    return;
+  }
   keys.add(e.key.toLowerCase());
 }
 
 function handleKeyUp(e) {
   keys.delete(e.key.toLowerCase());
+}
+
+function handleWindowBlur() {
+  keys.clear();
 }
 
 function getActiveCurrent(x, y) {
@@ -580,6 +589,7 @@ startBtn.addEventListener("click", () => {
 
 window.addEventListener("keydown", handleKeyDown);
 window.addEventListener("keyup", handleKeyUp);
+window.addEventListener("blur", handleWindowBlur);
 window.addEventListener("resize", setupCanvas);
 
 setupCanvas();
