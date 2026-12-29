@@ -42,10 +42,38 @@ const islands = [
   { x: 710, y: 350, rx: 68, ry: 40, hasLighthouse: false },
 ];
 
-// Storm current zones in the ocean
+// Storm current zones in the ocean (direction & strength vary over time)
 const currents = [
-  { x: 160, y: 190, width: 320, height: 58, vx: 75, vy: 10, label: "Eastward Rip" },
-  { x: 460, y: 395, width: 380, height: 64, vx: -85, vy: -12, label: "Backwash Eddy" },
+  {
+    x: 160,
+    y: 190,
+    width: 320,
+    height: 64,
+    baseAngle: 0.15,
+    turnSpeed: 0.22,
+    baseStrength: 95,
+    freq: 0.7,
+    phase: 0,
+    vx: 0,
+    vy: 0,
+    strength: 0,
+    label: "North Rip",
+  },
+  {
+    x: 460,
+    y: 385,
+    width: 380,
+    height: 68,
+    baseAngle: Math.PI - 0.15,
+    turnSpeed: -0.18,
+    baseStrength: 105,
+    freq: 0.55,
+    phase: 2.1,
+    vx: 0,
+    vy: 0,
+    strength: 0,
+    label: "South Eddy",
+  },
 ];
 
 // Coastal rocks / shoals
@@ -122,6 +150,15 @@ function update(dt) {
     }
   }
 
+  // Update changing ocean currents (varying strength & shifting direction)
+  for (const c of currents) {
+    const pulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(elapsed * c.freq + c.phase));
+    const angle = c.baseAngle + Math.sin(elapsed * c.turnSpeed + c.phase) * 1.15;
+    c.strength = c.baseStrength * pulse;
+    c.vx = Math.cos(angle) * c.strength;
+    c.vy = Math.sin(angle) * c.strength;
+  }
+
   // Update lightning flash
   nextLightningTimer -= dt;
   if (nextLightningTimer <= 0) {
@@ -164,9 +201,11 @@ function update(dt) {
   // Apply storm current force
   const activeCurrent = getActiveCurrent(player.x, player.y);
   if (activeCurrent) {
-    player.vx += activeCurrent.vx * 1.4 * dt;
-    player.vy += activeCurrent.vy * 1.4 * dt;
-    hudCurrent.textContent = `Current: ${activeCurrent.label}`;
+    player.vx += activeCurrent.vx * 1.5 * dt;
+    player.vy += activeCurrent.vy * 1.5 * dt;
+    const intensity =
+      activeCurrent.strength > 75 ? "Strong" : activeCurrent.strength > 45 ? "Moderate" : "Mild";
+    hudCurrent.textContent = `Current: ${activeCurrent.label} (${intensity})`;
   } else {
     hudCurrent.textContent = "Current: Calm";
   }
@@ -312,21 +351,25 @@ function drawOcean() {
     ctx.stroke();
   }
 
-  // Storm current zones
+  // Storm current zones (visualized with live direction & strength)
   for (const c of currents) {
-    ctx.fillStyle = "rgba(72, 202, 228, 0.1)";
+    const alpha = 0.06 + (c.strength / 110) * 0.14;
+    ctx.fillStyle = `rgba(72, 202, 228, ${alpha.toFixed(3)})`;
     ctx.fillRect(c.x, c.y, c.width, c.height);
 
-    ctx.strokeStyle = "rgba(144, 224, 239, 0.32)";
-    ctx.lineWidth = 1.5;
-    const dir = Math.sign(c.vx);
-    for (let i = 0; i < 4; i++) {
-      const offset = ((elapsed * 55 * dir + i * 75) % c.width + c.width) % c.width;
-      const sx = c.x + offset;
-      const sy = c.y + 14 + i * 12;
+    const speed = Math.hypot(c.vx, c.vy) || 1;
+    const ux = c.vx / speed;
+    const uy = c.vy / speed;
+
+    ctx.strokeStyle = `rgba(144, 224, 239, ${(0.18 + (c.strength / 110) * 0.35).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 5; i++) {
+      const travel = (elapsed * (30 + c.strength * 0.5) + i * 64) % c.width;
+      const sx = c.x + ((travel * (ux >= 0 ? 1 : -1) + c.width) % c.width);
+      const sy = c.y + 12 + i * 11;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
-      ctx.lineTo(sx + 24 * dir, sy);
+      ctx.lineTo(sx + ux * 20, sy + uy * 20);
       ctx.stroke();
     }
   }
