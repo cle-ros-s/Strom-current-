@@ -134,6 +134,7 @@ let levelSuppliesCollected = 0;
 let score = 0;
 let level = 1;
 let timeRemaining = 45;
+let levelCompletePending = false;
 
 // Player character
 const player = {
@@ -265,6 +266,19 @@ function getRequiredSupplies() {
   return level === 1 ? 0 : Math.min(4, level);
 }
 
+function triggerLevel1Victory() {
+  gameRunning = false;
+  levelCompletePending = true;
+  const title = startOverlay.querySelector("h2");
+  const desc = startOverlay.querySelector("p");
+  if (title) title.textContent = "VICTORY!";
+  if (desc) {
+    desc.textContent = `You reached the safe rescue destination with a score of ${score}! Ready for stronger currents?`;
+  }
+  startBtn.textContent = "Continue to Level 2";
+  startOverlay.classList.remove("hidden");
+}
+
 function checkSafeDestination() {
   const required = getRequiredSupplies();
   if (levelSuppliesCollected < required) return;
@@ -272,6 +286,10 @@ function checkSafeDestination() {
   const dist = Math.hypot(player.x - safeZone.x, player.y - safeZone.y);
   if (dist < player.radius + safeZone.r) {
     addScore(200);
+    if (level === 1) {
+      triggerLevel1Victory();
+      return;
+    }
     level += 1;
     levelSuppliesCollected = 0;
     timeRemaining = Math.max(25, 45 - (level - 1) * 3);
@@ -944,7 +962,15 @@ function gameLoop(timestamp) {
 }
 
 startBtn.addEventListener("click", () => {
-  if (player.health <= 0 || timeRemaining <= 0) {
+  if (levelCompletePending) {
+    levelCompletePending = false;
+    level += 1;
+    levelSuppliesCollected = 0;
+    timeRemaining = Math.max(25, 45 - (level - 1) * 3);
+    hudLevel.textContent = `Level: ${level}`;
+    hudTimer.textContent = `Time: ${Math.ceil(timeRemaining)}s`;
+    safeZone.x = safeZone.x > LOGICAL_WIDTH * 0.5 ? 110 + Math.random() * 180 : 660 + Math.random() * 200;
+  } else if (player.health <= 0 || timeRemaining <= 0) {
     resetPlayer();
   }
   gameRunning = true;
